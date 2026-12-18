@@ -2,21 +2,22 @@ package com.breelock.autoclicky;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonObject;
 
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.FileReader;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.MinecraftClient;
+import net.fabricmc.loader.api.FabricLoader;
 
 public class ModConfig {
     private static final Gson gson = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path configFilePath = Paths.get(MinecraftClient.getInstance().runDirectory.getAbsolutePath(), "config", "com.breelock.autoclicky.config.json");
+    private static final Path configFilePath = FabricLoader.getInstance().getConfigDir().resolve("com.breelock.autoclicky.config.json");
 
     public static PvP selectedPvp = PvP.Old;
     public static final List<String> pvpSystems = new ArrayList<String>() {{add("gui.autoclicky.oldCombatTitle"); add("gui.autoclicky.newCombatTitle");}};
@@ -96,8 +97,11 @@ public class ModConfig {
         config.addProperty("NewPvP.autoJump", NewPvP.autoJump);
         config.addProperty("NewPvP.onlyEntity", NewPvP.onlyEntity);
 
-        try (FileWriter writer = new FileWriter(configFilePath.toFile())) {
+        try {
+            Files.createDirectories(configFilePath.getParent());
+            try (FileWriter writer = new FileWriter(configFilePath.toFile())) {
             gson.toJson(config, writer);
+            }
             AutoClicky.LOGGER.info("AutoClicky mod configuration saved");
         } catch (IOException e) {
             AutoClicky.LOGGER.error("AutoClicky mod failed to save configuration!", e);
@@ -108,8 +112,13 @@ public class ModConfig {
         if (configFilePath.toFile().exists()) {
             try (FileReader reader = new FileReader(configFilePath.toFile())) {
                 JsonObject config = gson.fromJson(reader, JsonObject.class);
+                if (config == null)
+                    throw new JsonParseException("Configuration file is empty");
 
-                selectedPvp = PvP.values()[config.has("selectedPvp") ? config.get("selectedPvp").getAsInt() : Default.selectedPvp];
+                int selectedPvpIndex = config.has("selectedPvp") ? config.get("selectedPvp").getAsInt() : Default.selectedPvp;
+                if (selectedPvpIndex < 0 || selectedPvpIndex >= PvP.values().length)
+                    throw new JsonParseException("Configuration has an unsupported PvP mode");
+                selectedPvp = PvP.values()[selectedPvpIndex];
 
                 OldPvP.leftMinDelay = config.has("OldPvP.leftMinDelay") ? config.get("OldPvP.leftMinDelay").getAsInt() : Default.leftMinDelay;
                 OldPvP.leftMaxDelay = config.has("OldPvP.leftMaxDelay") ? config.get("OldPvP.leftMaxDelay").getAsInt() : Default.leftMaxDelay;
@@ -134,8 +143,9 @@ public class ModConfig {
                 NewPvP.onlyEntity = config.has("NewPvP.onlyEntity") ? config.get("NewPvP.onlyEntity").getAsBoolean() : Default.onlyEntityNewPvP;
 
                 AutoClicky.LOGGER.info("AutoClicky mod loaded user configuration");
-            } catch (IOException e) {
-                AutoClicky.LOGGER.error("AutoClicky mod failed to load configuration!", e);
+            } catch (IOException | JsonParseException | IllegalStateException | NumberFormatException e) {
+                AutoClicky.LOGGER.error("AutoClicky mod failed to load configuration; using defaults", e);
+                loadDefault();
             }
         }
         else {

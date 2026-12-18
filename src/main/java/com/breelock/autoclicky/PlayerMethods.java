@@ -1,238 +1,205 @@
 package com.breelock.autoclicky;
 
-import net.minecraft.block.Blocks;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.AxeItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.tag.FluidTags;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.util.Mth;
 
 public class PlayerMethods {
-    public static void attack(MinecraftClient client, boolean isNewPvP) {
-        if (client.player != null && client.crosshairTarget != null && !client.player.isSpectator() && client.interactionManager != null && client.world != null) {
-            boolean isInLava = client.world.getBlockState(new BlockPos(client.player.getX(), client.player.getY(), client.player.getZ())).getBlock() == Blocks.LAVA || client.player.isSubmergedIn(FluidTags.LAVA);
-            boolean isOnGround = client.player.isOnGround() && !client.player.isTouchingWater() && !isInLava;
+    public static void attack(Minecraft client, boolean isNewPvP) {
+        if (client.player == null || client.hitResult == null || client.player.isSpectator()
+                || client.gameMode == null || client.level == null) {
+            return;
+        }
 
-            float jumpCooldown = 400f;
-            float cooldownTime = getAttackSpeedInTicks(client.player) * 50;
-            float attackCooldown = getAttackCooldownInTicks(client.player) * 50;
+        boolean isInLava = client.level.getBlockState(BlockPos.containing(
+                client.player.getX(), client.player.getY(), client.player.getZ())).is(Blocks.LAVA)
+                || client.player.isInLava();
+        boolean isOnGround = client.player.onGround() && !client.player.isInWater() && !isInLava;
 
-            if (isNewPvP) {
-                if (ModConfig.NewPvP.onlyEntity) {
-                    if (client.crosshairTarget.getType() == HitResult.Type.ENTITY) {
-                        if (!targetIsProtectedByShield(client, ((EntityHitResult) client.crosshairTarget).getEntity())) {
-                            if (attackCooldown >= cooldownTime - jumpCooldown && ModConfig.NewPvP.autoJump && client.player.isOnGround() && !client.player.isTouchingWater() && !isInLava)
-                                client.player.jump();
+        float jumpCooldown = 400.0F;
+        float cooldownTime = getAttackSpeedInTicks(client.player) * 50.0F;
+        float attackCooldown = getAttackCooldownInTicks(client.player) * 50.0F;
 
-                            if (attackCooldown >= cooldownTime) {
-                                if (!isOnGround && client.player.getVelocity().y < -0.1 || client.player.isOnGround() || client.player.abilities.flying || client.player.isTouchingWater() || isInLava) {
-                                    if (interrupt(client, true)) return;
-                                    PlayerMethods.attackEntity(client);
-                                }
-                            }
+        if (isNewPvP) {
+            if (ModConfig.NewPvP.onlyEntity) {
+                if (client.hitResult instanceof EntityHitResult entityHit
+                        && !targetIsProtectedByShield(client, entityHit.getEntity())) {
+                    if (attackCooldown >= cooldownTime - jumpCooldown && ModConfig.NewPvP.autoJump
+                            && client.player.onGround() && !client.player.isInWater() && !isInLava) {
+                        client.player.jumpFromGround();
+                    }
+
+                    if (attackCooldown >= cooldownTime && canAttackWhileFalling(client, isOnGround, isInLava)) {
+                        if (interrupt(client, true)) {
+                            return;
                         }
+                        attackEntity(client, entityHit);
                     }
                 }
-                else {
-                    if (client.crosshairTarget.getType() == HitResult.Type.ENTITY && attackCooldown >= cooldownTime - jumpCooldown && ModConfig.NewPvP.autoJump && client.player.isOnGround() && !client.player.isTouchingWater() && !isInLava) {
-                        if (!targetIsProtectedByShield(client, ((EntityHitResult) client.crosshairTarget).getEntity()))
-                            client.player.jump();
+            } else {
+                if (client.hitResult instanceof EntityHitResult entityHit
+                        && attackCooldown >= cooldownTime - jumpCooldown && ModConfig.NewPvP.autoJump
+                        && client.player.onGround() && !client.player.isInWater() && !isInLava
+                        && !targetIsProtectedByShield(client, entityHit.getEntity())) {
+                    client.player.jumpFromGround();
+                }
+
+                if (attackCooldown >= cooldownTime) {
+                    if (interrupt(client, true)) {
+                        return;
                     }
 
-                    if (attackCooldown >= cooldownTime) {
-                        if (interrupt(client, true)) return;
-
-                        if (client.crosshairTarget.getType() == HitResult.Type.ENTITY) {
-                            if (!targetIsProtectedByShield(client, ((EntityHitResult) client.crosshairTarget).getEntity())) {
-                                if (!isOnGround && client.player.getVelocity().y < -0.1 || client.player.isOnGround() || client.player.abilities.flying || client.player.isTouchingWater() || isInLava)
-                                    PlayerMethods.attackEntity(client);
-                            }
+                    if (client.hitResult instanceof EntityHitResult entityHit) {
+                        if (!targetIsProtectedByShield(client, entityHit.getEntity())
+                                && canAttackWhileFalling(client, isOnGround, isInLava)) {
+                            attackEntity(client, entityHit);
                         }
-                        else if (client.crosshairTarget.getType() == HitResult.Type.BLOCK)
-                            PlayerMethods.breakBlock(client);
-                        else if (client.crosshairTarget.getType() == HitResult.Type.MISS) {
-                            client.player.swingHand(Hand.MAIN_HAND);
-                            resetAttackCooldown(client);
-                        }
+                    } else if (client.hitResult instanceof BlockHitResult blockHit) {
+                        breakBlock(client, blockHit);
+                    } else if (client.hitResult.getType() == HitResult.Type.MISS) {
+                        client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                        client.player.resetAttackStrengthTicker();
                     }
                 }
             }
-            else {
-                if (client.crosshairTarget.getType() == HitResult.Type.ENTITY && ModConfig.OldPvP.autoJump && client.player.isOnGround() && !client.player.isTouchingWater() && !isInLava)
-                    client.player.jump();
-
-                if (ModConfig.OldPvP.onlyEntity) {
-                    if (client.crosshairTarget.getType() == HitResult.Type.ENTITY) {
-                        if (interrupt(client, false)) return;
-                        PlayerMethods.attackEntity(client);
-                    }
-                }
-                else {
-                    if (interrupt(client, false)) return;
-
-                    if (client.crosshairTarget.getType() == HitResult.Type.ENTITY)
-                        PlayerMethods.attackEntity(client);
-                    else if (client.crosshairTarget.getType() == HitResult.Type.BLOCK)
-                        PlayerMethods.breakBlock(client);
-                    else if (client.crosshairTarget.getType() == HitResult.Type.MISS) {
-                        client.player.swingHand(Hand.MAIN_HAND);
-                        resetAttackCooldown(client);
-                    }
-                }
+        } else {
+            if (client.hitResult instanceof EntityHitResult && ModConfig.OldPvP.autoJump
+                    && client.player.onGround() && !client.player.isInWater() && !isInLava) {
+                client.player.jumpFromGround();
             }
-        }
-    }
 
-    public static void interact(MinecraftClient client) {
-        if (client.player != null && !client.player.isSpectator() && client.interactionManager != null && !client.interactionManager.isBreakingBlock() && !client.player.isRiding()) {
-            for (Hand hand : Hand.values()) {
-                if (client.crosshairTarget != null) {
-                    if (client.crosshairTarget.getType() == HitResult.Type.ENTITY) {
-                        if (PlayerMethods.interactEntity(client, hand)) return;
+            if (ModConfig.OldPvP.onlyEntity) {
+                if (client.hitResult instanceof EntityHitResult entityHit) {
+                    if (interrupt(client, false)) {
+                        return;
                     }
-                    else if (client.crosshairTarget.getType() == HitResult.Type.BLOCK) {
-                        if (PlayerMethods.interactBlock(client, hand)) return;
-                    }
-
+                    attackEntity(client, entityHit);
                 }
-                interactItem(client, hand);
+            } else {
+                if (interrupt(client, false)) {
+                    return;
+                }
+
+                if (client.hitResult instanceof EntityHitResult entityHit) {
+                    attackEntity(client, entityHit);
+                } else if (client.hitResult instanceof BlockHitResult blockHit) {
+                    breakBlock(client, blockHit);
+                } else if (client.hitResult.getType() == HitResult.Type.MISS) {
+                    client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                    client.player.resetAttackStrengthTicker();
+                }
             }
         }
     }
 
-    private static boolean interrupt(MinecraftClient client, boolean isNewPvP) {
-        if (client != null && client.player != null && client.interactionManager != null && client.player.isUsingItem()) {
-            if (isNewPvP && ModConfig.NewPvP.interrupt || !isNewPvP && ModConfig.OldPvP.interrupt)
-                client.interactionManager.stopUsingItem(client.player);
-            else
-                return true;
+    public static void interact(Minecraft client) {
+        if (client.player == null || client.player.isSpectator() || client.gameMode == null
+                || client.player.isPassenger()) {
+            return;
         }
 
-        return false;
-    }
-
-    private static void resetAttackCooldown(MinecraftClient client) {
-        if (client.player != null) {
-            client.player.resetLastAttackedTicks();
-        }
-    }
-
-    private static void attackEntity(MinecraftClient client) {
-        if (client != null && client.interactionManager != null && client.player != null) {
-            EntityHitResult entityHitResult = (EntityHitResult) client.crosshairTarget;
-            if (entityHitResult != null)
-                client.interactionManager.attackEntity(client.player, entityHitResult.getEntity());
-
-            client.player.swingHand(Hand.MAIN_HAND);
-        }
-    }
-
-    private static boolean targetIsProtectedByShield(MinecraftClient client, Entity targetEntity) {
-        if (client.player != null) {
-            if (targetEntity instanceof PlayerEntity) {
-                PlayerEntity targetPlayer = (PlayerEntity) targetEntity;
-                ItemStack heldItem = client.player.getMainHandStack();
-                if (heldItem.getItem() instanceof AxeItem)
-                    return false;
-
-                return targetPlayer.isUsingItem() && targetPlayer.getActiveItem().getItem() == Items.SHIELD;
+        for (InteractionHand hand : InteractionHand.values()) {
+            if (client.hitResult instanceof EntityHitResult entityHit && interactEntity(client, entityHit, hand)) {
+                return;
             }
-        }
-        return false;
-    }
-
-    private static int getAttackCooldownInTicks(PlayerEntity player) {
-        float cooldown = player.getAttackCooldownProgress(0.0f);
-        return MathHelper.ceil(cooldown * getAttackSpeedInTicks(player));
-    }
-
-    private static float getAttackSpeedInTicks(PlayerEntity player) {
-        float attackSpeed = (float) player.getAttributeValue(EntityAttributes.GENERIC_ATTACK_SPEED);
-        return (1.0f / attackSpeed) * 20.0f;
-    }
-
-    private static void breakBlock(MinecraftClient client) {
-        if (client != null && client.interactionManager != null && client.player != null && client.world != null) {
-            BlockHitResult blockHitResult = (BlockHitResult) client.crosshairTarget;
-            if (blockHitResult != null) {
-                BlockPos blockPos = blockHitResult.getBlockPos();
-
-                if (!client.world.getBlockState(blockPos).isAir())
-                    client.interactionManager.attackBlock(blockPos, blockHitResult.getSide());
-
-                client.player.swingHand(Hand.MAIN_HAND);
+            if (client.hitResult instanceof BlockHitResult blockHit && interactBlock(client, blockHit, hand)) {
+                return;
             }
+            interactItem(client, hand);
         }
     }
 
-    private static boolean interactEntity(MinecraftClient client, Hand hand) {
-        if (client != null && client.interactionManager != null && client.player != null) {
-            EntityHitResult entityHitResult = (EntityHitResult) client.crosshairTarget;
-            if (entityHitResult != null) {
-                Entity entity = entityHitResult.getEntity();
-                ActionResult actionResult = client.interactionManager.interactEntityAtLocation(client.player, entity, entityHitResult, hand);
-                if (!actionResult.isAccepted()) {
-                    actionResult = client.interactionManager.interactEntity(client.player, entity, hand);
-                }
-
-                if (actionResult.isAccepted()) {
-                    if (actionResult.shouldSwingHand()) {
-                        client.player.swingHand(hand);
-                    }
-
-                    return true;
-                }
-            }
-        }
-
-        return false;
+    private static boolean canAttackWhileFalling(Minecraft client, boolean isOnGround, boolean isInLava) {
+        return !isOnGround && client.player.getDeltaMovement().y < -0.1
+                || client.player.onGround() || client.player.getAbilities().flying
+                || client.player.isInWater() || isInLava;
     }
 
-    private static boolean interactBlock(MinecraftClient client, Hand hand) {
-        if (client != null && client.interactionManager != null && client.player != null) {
-            ItemStack itemStack = client.player.getStackInHand(hand);
-            BlockHitResult blockHitResult = (BlockHitResult)client.crosshairTarget;
-            int i = itemStack.getCount();
-            ActionResult actionResult = client.interactionManager.interactBlock(client.player, client.world, hand, blockHitResult);
-            if (actionResult.isAccepted()) {
-                if (actionResult.shouldSwingHand()) {
-                    client.player.swingHand(hand);
-                    if (!itemStack.isEmpty() && (itemStack.getCount() != i || client.interactionManager.hasCreativeInventory())) {
-                        client.gameRenderer.firstPersonRenderer.resetEquipProgress(hand);
-                    }
-                }
-
+    private static boolean interrupt(Minecraft client, boolean isNewPvP) {
+        if (client.player.isUsingItem()) {
+            boolean shouldInterrupt = isNewPvP ? ModConfig.NewPvP.interrupt : ModConfig.OldPvP.interrupt;
+            if (shouldInterrupt) {
+                client.gameMode.releaseUsingItem(client.player);
+            } else {
                 return true;
             }
-
-            return actionResult == ActionResult.FAIL;
         }
 
         return false;
     }
 
-    private static void interactItem(MinecraftClient client, Hand hand) {
-        if (client != null && client.interactionManager != null && client.player != null) {
-            ItemStack itemStack = client.player.getStackInHand(hand);
-            if (!itemStack.isEmpty()) {
-                ActionResult actionResult = client.interactionManager.interactItem(client.player, client.world, hand);
-                if (actionResult.isAccepted()) {
-                    if (actionResult.shouldSwingHand()) {
-                        client.player.swingHand(hand);
-                    }
+    private static void attackEntity(Minecraft client, EntityHitResult hit) {
+        client.gameMode.attack(client.player, hit.getEntity());
+        client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+    }
 
-                    client.gameRenderer.firstPersonRenderer.resetEquipProgress(hand);
-                }
+    private static boolean targetIsProtectedByShield(Minecraft client, Entity targetEntity) {
+        if (targetEntity instanceof Player targetPlayer) {
+            ItemStack heldItem = client.player.getMainHandItem();
+            if (heldItem.is(ItemTags.AXES)) {
+                return false;
+            }
+
+            return targetPlayer.isUsingItem() && targetPlayer.getUseItem().getItem() == Items.SHIELD;
+        }
+        return false;
+    }
+
+    private static int getAttackCooldownInTicks(Player player) {
+        float cooldown = player.getAttackStrengthScale(0.0F);
+        return Mth.ceil(cooldown * getAttackSpeedInTicks(player));
+    }
+
+    private static float getAttackSpeedInTicks(Player player) {
+        float attackSpeed = (float) player.getAttributeValue(Attributes.ATTACK_SPEED);
+        return (1.0F / attackSpeed) * 20.0F;
+    }
+
+    private static void breakBlock(Minecraft client, BlockHitResult hit) {
+        BlockPos blockPos = hit.getBlockPos();
+        if (!client.level.getBlockState(blockPos).isAir()) {
+            client.gameMode.startDestroyBlock(blockPos, hit.getDirection());
+        }
+        client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+    }
+
+    private static boolean interactEntity(Minecraft client, EntityHitResult hit, InteractionHand hand) {
+        InteractionResult result = client.gameMode.interact(client.player, hit.getEntity(), hit, hand);
+        if (result.consumesAction()) {
+            client.player.swing(hand, SwingAnimation.DEFAULT, false);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean interactBlock(Minecraft client, BlockHitResult hit, InteractionHand hand) {
+        InteractionResult result = client.gameMode.useItemOn(client.player, hand, hit);
+        if (result.consumesAction()) {
+            client.player.swing(hand, SwingAnimation.DEFAULT, false);
+            return true;
+        }
+        return result == InteractionResult.FAIL;
+    }
+
+    private static void interactItem(Minecraft client, InteractionHand hand) {
+        ItemStack itemStack = client.player.getItemInHand(hand);
+        if (!itemStack.isEmpty()) {
+            InteractionResult result = client.gameMode.useItem(client.player, hand);
+            if (result.consumesAction()) {
+                client.player.swing(hand, SwingAnimation.DEFAULT, false);
             }
         }
     }

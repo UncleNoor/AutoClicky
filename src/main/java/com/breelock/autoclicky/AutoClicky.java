@@ -1,113 +1,122 @@
 package com.breelock.autoclicky;
 
-import com.breelock.autoclicky.pages.NewCombat;
-import com.breelock.autoclicky.pages.OldCombat;
+import com.breelock.autoclicky.pages.AutoClickyScreen;
 
-import net.fabricmc.api.ModInitializer;
+import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.LiteralText;
-import net.minecraft.text.TranslatableText;
-
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.network.chat.Component;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-public class AutoClicky implements ModInitializer {
+public class AutoClicky implements ClientModInitializer {
 	public static final String MOD_ID = "autoclicky";
 	public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
 
-	private static KeyBinding leftBind;
-	private static KeyBinding rightBind;
-	private static KeyBinding settingsBind;
-	private static KeyBinding switchPvPSystemBind;
+	private static KeyMapping leftBind;
+	private static KeyMapping rightBind;
+	private static KeyMapping settingsBind;
+	private static KeyMapping switchPvPSystemBind;
 
 	private static boolean leftIsNowEnabled = false;
 	private static boolean rightIsNowEnabled = false;
 	private static int currentDelay = 0;
 
 	@Override
-	public void onInitialize() {
+	public void onInitializeClient() {
 		// Load configuration
 		ModConfig.load();
 
 		// Register key binds
-		leftBind = KeyBindingHelper.registerKeyBinding(new KeyBinding(new TranslatableText("gui.autoclicky.leftBind").getString(), InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, "AutoClicky"));
-		rightBind = KeyBindingHelper.registerKeyBinding(new KeyBinding(new TranslatableText("gui.autoclicky.rightBind").getString(), InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "AutoClicky"));
-		settingsBind = KeyBindingHelper.registerKeyBinding(new KeyBinding(new TranslatableText("gui.autoclicky.settingsBind").getString(), InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_N, "AutoClicky"));
-		switchPvPSystemBind = KeyBindingHelper.registerKeyBinding(new KeyBinding(new TranslatableText("gui.autoclicky.switchPvPSystemBind").getString(), InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H, "AutoClicky"));
+		leftBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("gui.autoclicky.leftBind", InputConstants.Type.KEYBOARD, InputConstants.KEY_R, KeyMapping.Category.MISC));
+		rightBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("gui.autoclicky.rightBind", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, KeyMapping.Category.MISC));
+		settingsBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("gui.autoclicky.settingsBind", InputConstants.Type.KEYBOARD, InputConstants.KEY_N, KeyMapping.Category.MISC));
+		switchPvPSystemBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("gui.autoclicky.switchPvPSystemBind", InputConstants.Type.KEYBOARD, InputConstants.KEY_H, KeyMapping.Category.MISC));
 
 		// Called every tick
-		ClientTickEvents.START_CLIENT_TICK.register(client -> {
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			boolean isNewPvp = ModConfig.selectedPvp == ModConfig.PvP.New;
+			if (client.player == null) {
+				return;
+			}
 
-			if (client.player != null) {
+			if (client.gui.screen() == null) {
 				// Left mouse button activation
-				if (leftBind.wasPressed()) {
+				if (leftBind.consumeClick()) {
 					autoClickyActivation(client, true, isNewPvp);
                 }
 
 				// Right mouse button activation
-                else if (rightBind.wasPressed()) {
+                else if (rightBind.consumeClick()) {
 					autoClickyActivation(client, false, isNewPvp);
                 }
 
 				// Open config screen
-				else if (settingsBind.wasPressed())
-					client.openScreen(isNewPvp ? new NewCombat() : new OldCombat());
+				else if (settingsBind.consumeClick())
+					client.gui.setScreen(new AutoClickyScreen());
 
 				// Switch PvP system to new
-				else if (switchPvPSystemBind.wasPressed()) {
+				else if (switchPvPSystemBind.consumeClick()) {
 					ModConfig.selectedPvp = isNewPvp ? ModConfig.PvP.Old : ModConfig.PvP.New;
 					isNewPvp = ModConfig.selectedPvp == ModConfig.PvP.New;
 
-					String combatTranslate = new TranslatableText(isNewPvp ? "gui.autoclicky.newCombatTitle" : "gui.autoclicky.oldCombatTitle").getString();
+					String combatTranslate = Component.translatable(isNewPvp ? "gui.autoclicky.newCombatTitle" : "gui.autoclicky.oldCombatTitle").getString();
 
 					if (isNewPvp && ModConfig.NewPvP.showMessage || !isNewPvp && ModConfig.OldPvP.showMessage)
-						client.player.sendMessage(new LiteralText(new TranslatableText("gui.autoclicky.toggle.pvpSwitch").getString() + " " + combatTranslate), true);
+						client.player.sendSystemMessage(Component.literal(Component.translatable("gui.autoclicky.toggle.pvpSwitch").getString() + " " + combatTranslate));
 
 					ModConfig.save();
 				}
+			}
 
+			if (client.gui.screen() == null) {
 				// Left mouse button click
-                if (leftIsNowEnabled) {
-                    if (client.player != null && client.currentScreen == null) {
-						if (currentDelay <= 0) {
-							PlayerMethods.attack(client, isNewPvp);
-							if (isNewPvp)
-								currentDelay = Utils.randint(ModConfig.NewPvP.leftMinDelay, ModConfig.NewPvP.leftMaxDelay);
-							else
-								currentDelay = Utils.randint(ModConfig.OldPvP.leftMinDelay, ModConfig.OldPvP.leftMaxDelay);
-						}
+				if (leftIsNowEnabled) {
+					if (currentDelay <= 0) {
+						PlayerMethods.attack(client, isNewPvp);
+						if (isNewPvp)
+							currentDelay = Utils.randint(ModConfig.NewPvP.leftMinDelay, ModConfig.NewPvP.leftMaxDelay);
 						else
-							currentDelay--;
-                    }
-                }
+							currentDelay = Utils.randint(ModConfig.OldPvP.leftMinDelay, ModConfig.OldPvP.leftMaxDelay);
+					}
+					else
+						currentDelay--;
+				}
 
 				// Right mouse button click
-                else if (rightIsNowEnabled) {
-                    if (client.player != null && client.currentScreen == null) {
-                        if (currentDelay <= 0) {
-                            PlayerMethods.interact(client);
-                            if (isNewPvp)
-                                currentDelay = Utils.randint(ModConfig.NewPvP.rightMinDelay, ModConfig.NewPvP.rightMaxDelay);
-                            else
-                                currentDelay = Utils.randint(ModConfig.OldPvP.rightMinDelay, ModConfig.OldPvP.rightMaxDelay);
-                        }
-                        else
-                            currentDelay--;
-                    }
-                }
+				else if (rightIsNowEnabled) {
+					if (currentDelay <= 0) {
+						PlayerMethods.interact(client);
+						if (isNewPvp)
+							currentDelay = Utils.randint(ModConfig.NewPvP.rightMinDelay, ModConfig.NewPvP.rightMaxDelay);
+						else
+							currentDelay = Utils.randint(ModConfig.OldPvP.rightMinDelay, ModConfig.OldPvP.rightMaxDelay);
+					}
+					else
+						currentDelay--;
+				}
 			}
 		});
 	}
 
-	private void autoClickyActivation(MinecraftClient client, boolean isLeft, boolean isNewPvP) {
+	public static void toggleClicker(Minecraft client, boolean isLeft) {
+		autoClickyActivation(client, isLeft, ModConfig.selectedPvp == ModConfig.PvP.New);
+	}
+
+	public static boolean isLeftEnabled() {
+		return leftIsNowEnabled;
+	}
+
+	public static boolean isRightEnabled() {
+		return rightIsNowEnabled;
+	}
+
+	private static void autoClickyActivation(Minecraft client, boolean isLeft, boolean isNewPvP) {
 		if (client != null && client.player != null) {
 			boolean btnIsNowEnabled;
 
@@ -125,16 +134,16 @@ public class AutoClicky implements ModInitializer {
 
 			currentDelay = 0;
 
-			String isLeftTranslate = new TranslatableText(isLeft ? "gui.autoclicky.left" : "gui.autoclicky.right").getString();
-			String btnIsNowEnabledTranslate = new TranslatableText(btnIsNowEnabled ? "gui.autoclicky.activated" : "gui.autoclicky.deactivated").getString();
-			String isNewPvPTranslate = "[" + new TranslatableText(isNewPvP ? "gui.autoclicky.newCombatTitle" : "gui.autoclicky.oldCombatTitle").getString() + "]";
+			String isLeftTranslate = Component.translatable(isLeft ? "gui.autoclicky.left" : "gui.autoclicky.right").getString();
+			String btnIsNowEnabledTranslate = Component.translatable(btnIsNowEnabled ? "gui.autoclicky.activated" : "gui.autoclicky.deactivated").getString();
+			String isNewPvPTranslate = "[" + Component.translatable(isNewPvP ? "gui.autoclicky.newCombatTitle" : "gui.autoclicky.oldCombatTitle").getString() + "]";
 
 			if (isNewPvP && ModConfig.NewPvP.showMessage || !isNewPvP && ModConfig.OldPvP.showMessage) {
-				String text = "[" + isLeftTranslate + " " + new TranslatableText("gui.autoclicky.toggle.mouseButton").getString() + "] AutoClicky " + btnIsNowEnabledTranslate;
+				String text = "[" + isLeftTranslate + " " + Component.translatable("gui.autoclicky.toggle.mouseButton").getString() + "] AutoClicky " + btnIsNowEnabledTranslate;
 				if (isLeft)
 					text += " " + isNewPvPTranslate;
 
-				client.player.sendMessage(new LiteralText(text), true);
+				client.player.sendSystemMessage(Component.literal(text));
 			}
 		}
 	}

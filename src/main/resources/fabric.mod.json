@@ -12,17 +12,17 @@
 	},
 	"license": "CC0-1.0",
 	"icon": "assets/autoclicky/icon.png",
-	"environment": "*",
+	"environment": "client",
 	"entrypoints": {
-		"main": [
+		"client": [
 			"com.breelock.autoclicky.AutoClicky"
 		]
 	},
 	"depends": {
-		"fabricloader": ">=0.15.11",
-		"minecraft": "1.16.5",
-		"java": ">=8",
-		"fabric": "*"
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
 	},
 	"suggests": {
 		"another-mod": "*"
