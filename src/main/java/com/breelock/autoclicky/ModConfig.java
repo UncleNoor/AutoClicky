@@ -20,6 +20,7 @@ public class ModConfig {
     private static final Path configFilePath = FabricLoader.getInstance().getConfigDir().resolve("com.breelock.autoclicky.config.json");
 
     public static PvP selectedPvp = PvP.Old;
+    public static boolean showCombatHud = Default.showCombatHud;
     public static final List<String> pvpSystems = new ArrayList<String>() {{add("gui.autoclicky.oldCombatTitle"); add("gui.autoclicky.newCombatTitle");}};
 
     public static class OldPvP {
@@ -60,6 +61,7 @@ public class ModConfig {
         public static final boolean interrupt = true;
         public static final boolean showMessage = true;
         public static final boolean autoJump = false;
+        public static final boolean showCombatHud = false;
 
         public static boolean onlyEntityNewPvP = true;
         public static boolean onlyEntityOldPvP = false;
@@ -74,6 +76,7 @@ public class ModConfig {
         JsonObject config = new JsonObject();
 
         config.addProperty("selectedPvp", selectedPvp.ordinal());
+        config.addProperty("showCombatHud", showCombatHud);
 
         config.addProperty("OldPvP.leftMinDelay", OldPvP.leftMinDelay);
         config.addProperty("OldPvP.leftMaxDelay", OldPvP.leftMaxDelay);
@@ -119,6 +122,7 @@ public class ModConfig {
                 if (selectedPvpIndex < 0 || selectedPvpIndex >= PvP.values().length)
                     throw new JsonParseException("Configuration has an unsupported PvP mode");
                 selectedPvp = PvP.values()[selectedPvpIndex];
+                showCombatHud = config.has("showCombatHud") ? config.get("showCombatHud").getAsBoolean() : Default.showCombatHud;
 
                 OldPvP.leftMinDelay = config.has("OldPvP.leftMinDelay") ? config.get("OldPvP.leftMinDelay").getAsInt() : Default.leftMinDelay;
                 OldPvP.leftMaxDelay = config.has("OldPvP.leftMaxDelay") ? config.get("OldPvP.leftMaxDelay").getAsInt() : Default.leftMaxDelay;
@@ -156,6 +160,7 @@ public class ModConfig {
 
     public static void loadDefault() {
         selectedPvp = PvP.values()[Default.selectedPvp];
+        showCombatHud = Default.showCombatHud;
 
         OldPvP.leftMinDelay = Default.leftMinDelay;
         OldPvP.leftMaxDelay = Default.leftMaxDelay;

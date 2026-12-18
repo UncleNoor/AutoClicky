@@ -18,12 +18,13 @@ import java.util.function.IntConsumer;
 
 public class AutoClickyScreen extends Screen {
     private static final int PANEL_WIDTH = 278;
-    private static final int PANEL_HEIGHT = 360;
+    private static final int PANEL_HEIGHT = 370;
     private static final int PANEL_MARGIN = 8;
     private static final int CONTENT_MARGIN = 12;
-    private static final int PANEL_COLOR = 0xF0121722;
-    private static final int BORDER_COLOR = 0xFF293648;
-    private static final int ACCENT_COLOR = 0xFF52D6C7;
+    private static final int PANEL_COLOR = 0xF00A1321;
+    private static final int BORDER_COLOR = 0xFF24445A;
+    private static final int ACCENT_COLOR = 0xFF55F0D0;
+    private static final int SECONDARY_COLOR = 0xFFB56DFF;
     private static final int TEXT_COLOR = 0xFFF1F5F9;
     private static final int MUTED_COLOR = 0xFF9BAABD;
 
@@ -87,13 +88,15 @@ public class AutoClickyScreen extends Screen {
             addCheckbox(x, 292, width, "gui.autoclicky.onlyEntity", ModConfig.OldPvP.onlyEntity, value -> ModConfig.OldPvP.onlyEntity = value);
         }
 
+        addCheckbox(x, 314, width, "gui.autoclicky.combatHud", ModConfig.showCombatHud, value -> ModConfig.showCombatHud = value);
+
         addButton(Button.builder(Component.translatable("gui.autoclicky.save"), button -> {
             ModConfig.save();
             minecraft.gui.setScreen(null);
-        }).bounds(x, 326, halfWidth, 20).build(), x);
+        }).bounds(x, 340, halfWidth, 20).build(), x);
 
         addButton(Button.builder(Component.translatable("gui.autoclicky.cancel"), button -> minecraft.gui.setScreen(null))
-                .bounds(rightX, 326, halfWidth, 20).build(), rightX);
+                .bounds(rightX, 340, halfWidth, 20).build(), rightX);
 
         positionDrawerWidgets();
     }
@@ -109,12 +112,21 @@ public class AutoClickyScreen extends Screen {
     public void extractBackground(GuiGraphicsExtractor graphics) {
         int panelX = panelX();
         int panelY = panelY();
+        graphics.fill(panelX - 2, panelY - 2, panelX + PANEL_WIDTH + 2, panelY + PANEL_HEIGHT + 2, 0xB31A2D42);
         graphics.fill(panelX - 1, panelY - 1, panelX + PANEL_WIDTH + 1, panelY + PANEL_HEIGHT + 1, BORDER_COLOR);
         graphics.fill(panelX, panelY, panelX + PANEL_WIDTH, panelY + PANEL_HEIGHT, PANEL_COLOR);
         graphics.fill(panelX, panelY, panelX + PANEL_WIDTH, panelY + 2, ACCENT_COLOR);
+        graphics.fill(panelX + PANEL_WIDTH - 2, panelY + 2, panelX + PANEL_WIDTH, panelY + PANEL_HEIGHT, SECONDARY_COLOR);
         graphics.fill(panelX + 10, panelY + 39, panelX + PANEL_WIDTH - 10, panelY + 40, BORDER_COLOR);
         graphics.fill(panelX + 10, panelY + 98, panelX + PANEL_WIDTH - 10, panelY + 99, BORDER_COLOR);
         graphics.fill(panelX + 10, panelY + 162, panelX + PANEL_WIDTH - 10, panelY + 163, BORDER_COLOR);
+        graphics.fill(panelX + 6, panelY + 6, panelX + 18, panelY + 8, SECONDARY_COLOR);
+        graphics.fill(panelX + 6, panelY + 6, panelX + 8, panelY + 18, SECONDARY_COLOR);
+        graphics.fill(panelX + PANEL_WIDTH - 18, panelY + PANEL_HEIGHT - 8, panelX + PANEL_WIDTH - 6, panelY + PANEL_HEIGHT - 6, ACCENT_COLOR);
+        graphics.fill(panelX + PANEL_WIDTH - 8, panelY + PANEL_HEIGHT - 18, panelX + PANEL_WIDTH - 6, panelY + PANEL_HEIGHT - 6, ACCENT_COLOR);
+        int hudColor = ModConfig.showCombatHud ? ACCENT_COLOR : MUTED_COLOR;
+        graphics.fill(panelX + PANEL_WIDTH - 81, panelY + 8, panelX + PANEL_WIDTH - 9, panelY + 26, 0xFF142535);
+        graphics.fill(panelX + PANEL_WIDTH - 81, panelY + 8, panelX + PANEL_WIDTH - 79, panelY + 26, hudColor);
     }
 
     @Override
@@ -124,7 +136,10 @@ public class AutoClickyScreen extends Screen {
         int x = panelX() + CONTENT_MARGIN;
         int y = panelY();
         graphics.text(font, "AUTOCLICKY", x, y + 10, TEXT_COLOR, true);
-        graphics.text(font, "26.4  /  CLIENT CONTROL", x, y + 25, MUTED_COLOR, false);
+        graphics.text(font, "26.4  //  TACTICAL INTERFACE", x, y + 25, MUTED_COLOR, false);
+        graphics.text(font, Component.translatable(ModConfig.showCombatHud
+                ? "gui.autoclicky.hud.active" : "gui.autoclicky.hud.off"),
+                panelX() + PANEL_WIDTH - 76, y + 13, hudColor(), true);
         graphics.text(font, Component.translatable("gui.autoclicky.left"), x, y + 102, MUTED_COLOR, false);
         graphics.text(font, Component.translatable("gui.autoclicky.right"), x, y + 166, MUTED_COLOR, false);
     }
@@ -176,6 +191,10 @@ public class AutoClickyScreen extends Screen {
 
     private int panelY() {
         return Math.max(PANEL_MARGIN, (height - PANEL_HEIGHT) / 2);
+    }
+
+    private static int hudColor() {
+        return ModConfig.showCombatHud ? ACCENT_COLOR : MUTED_COLOR;
     }
 
     private static Component clickerMessage(boolean isLeft) {

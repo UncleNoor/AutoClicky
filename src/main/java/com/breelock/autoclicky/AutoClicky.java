@@ -5,11 +5,16 @@ import com.breelock.autoclicky.pages.AutoClickyScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.platform.InputConstants;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -26,6 +31,9 @@ public class AutoClicky implements ClientModInitializer {
 	private static boolean leftIsNowEnabled = false;
 	private static boolean rightIsNowEnabled = false;
 	private static int currentDelay = 0;
+	private static final long CPS_WINDOW_NANOS = 1_000_000_000L;
+	private static final Deque<Long> leftClickTimes = new ArrayDeque<>();
+	private static final Deque<Long> rightClickTimes = new ArrayDeque<>();
 
 	@Override
 	public void onInitializeClient() {
@@ -37,6 +45,7 @@ public class AutoClicky implements ClientModInitializer {
 		rightBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("gui.autoclicky.rightBind", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, KeyMapping.Category.MISC));
 		settingsBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("gui.autoclicky.settingsBind", InputConstants.Type.KEYBOARD, InputConstants.KEY_N, KeyMapping.Category.MISC));
 		switchPvPSystemBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("gui.autoclicky.switchPvPSystemBind", InputConstants.Type.KEYBOARD, InputConstants.KEY_H, KeyMapping.Category.MISC));
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "combat_hud"), new CombatHud());
 
 		// Called every tick
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -78,6 +87,7 @@ public class AutoClicky implements ClientModInitializer {
 				// Left mouse button click
 				if (leftIsNowEnabled) {
 					if (currentDelay <= 0) {
+						recordClick(leftClickTimes);
 						PlayerMethods.attack(client, isNewPvp);
 						if (isNewPvp)
 							currentDelay = Utils.randint(ModConfig.NewPvP.leftMinDelay, ModConfig.NewPvP.leftMaxDelay);
@@ -91,6 +101,7 @@ public class AutoClicky implements ClientModInitializer {
 				// Right mouse button click
 				else if (rightIsNowEnabled) {
 					if (currentDelay <= 0) {
+						recordClick(rightClickTimes);
 						PlayerMethods.interact(client);
 						if (isNewPvp)
 							currentDelay = Utils.randint(ModConfig.NewPvP.rightMinDelay, ModConfig.NewPvP.rightMaxDelay);
@@ -114,6 +125,31 @@ public class AutoClicky implements ClientModInitializer {
 
 	public static boolean isRightEnabled() {
 		return rightIsNowEnabled;
+	}
+
+	public static int getLeftCps() {
+		return getCps(leftClickTimes);
+	}
+
+	public static int getRightCps() {
+		return getCps(rightClickTimes);
+	}
+
+	private static void recordClick(Deque<Long> clickTimes) {
+		long now = System.nanoTime();
+		clickTimes.addLast(now);
+		removeExpiredClicks(clickTimes, now);
+	}
+
+	private static int getCps(Deque<Long> clickTimes) {
+		removeExpiredClicks(clickTimes, System.nanoTime());
+		return clickTimes.size();
+	}
+
+	private static void removeExpiredClicks(Deque<Long> clickTimes, long now) {
+		while (!clickTimes.isEmpty() && now - clickTimes.peekFirst() >= CPS_WINDOW_NANOS) {
+			clickTimes.removeFirst();
+		}
 	}
 
 	private static void autoClickyActivation(Minecraft client, boolean isLeft, boolean isNewPvP) {

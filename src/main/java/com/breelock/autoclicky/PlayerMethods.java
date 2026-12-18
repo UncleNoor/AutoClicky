@@ -146,7 +146,11 @@ public class PlayerMethods {
         client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
     }
 
-    private static boolean targetIsProtectedByShield(Minecraft client, Entity targetEntity) {
+    public static boolean targetIsProtectedByShield(Minecraft client, Entity targetEntity) {
+        if (client.player == null) {
+            return false;
+        }
+
         if (targetEntity instanceof Player targetPlayer) {
             ItemStack heldItem = client.player.getMainHandItem();
             if (heldItem.is(ItemTags.AXES)) {
